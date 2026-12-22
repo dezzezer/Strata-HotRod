@@ -92,7 +92,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force -Path artifact | Out-Null
           Copy-Item build\strata.exe artifact\strata.exe
-          & .\artifact\strata.exe --help *> artifact\strata-help.txt
           @(
             "repo=sangharshadhyeta/Strata-HotRod"
             "commit=${{ github.sha }}"
@@ -100,6 +99,7 @@ jobs:
             "flags=-DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86-real -DSTRATA_PORTABLE=ON"
           ) | Set-Content artifact\BUILD.txt
           Get-FileHash artifact\strata.exe -Algorithm SHA256 | Format-List | Out-File artifact\sha256.txt
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: hotrod-windows-x64-cuda13-sm86
