@@ -1,0 +1,108 @@
+name: build-cuda-tlm211
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: linux-x64-cuda13-sm86
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+      - name: Build in CUDA 13 container (Ubuntu 22.04)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p artifact
+          docker run --rm -v "$PWD:/src" -w /src -e DEBIAN_FRONTEND=noninteractive \
+            nvidia/cuda:13.0.3-devel-ubuntu22.04 bash -euxo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends git ca-certificates python3-pip g++-12 gcc-12 ninja-build
+              update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 100
+              update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-12 100
+              python3 -m pip install --no-cache-dir cmake==3.31.6
+              git config --global --add safe.directory "*"
+              cmake --version
+              nvcc --version
+              cmake -S . -B build -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DSTRATA_ENABLE_CUDA=ON \
+                -DSTRATA_BUILD_TESTS=OFF \
+                -DCMAKE_CUDA_ARCHITECTURES=86-real \
+                -DSTRATA_PORTABLE=ON
+              cmake --build build --target strata -j "$(nproc)"
+              cp build/strata /src/artifact/strata
+              file /src/artifact/strata
+              ldd /src/artifact/strata | tee /src/artifact/ldd.txt
+              /src/artifact/strata --help > /src/artifact/strata-help.txt 2>&1 || true
+            '
+          {
+            echo "repo=sangharshadhyeta/Strata-HotRod"
+            echo "commit=${{ github.sha }}"
+            echo "container=nvidia/cuda:13.0.3-devel-ubuntu22.04"
+            echo "compiler=g++-12"
+            echo "flags=-DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86-real -DSTRATA_PORTABLE=ON"
+          } > artifact/BUILD.txt
+          sha256sum artifact/strata | tee artifact/sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hotrod-linux-x64-cuda13-sm86
+          path: artifact/
+          if-no-files-found: error
+
+  windows:
+    name: windows-x64-cuda13-sm86
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CUDA 13.0.3
+        id: cuda-toolkit
+        uses: JimVer/cuda-toolkit@v0.2.36
+        with:
+          cuda: '13.0.3'
+          method: 'network'
+          sub-packages: '["nvcc","cudart","cublas","visual_studio_integration"]'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Configure and build
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DSTRATA_ENABLE_CUDA=ON `
+            -DSTRATA_BUILD_TESTS=OFF `
+            -DCMAKE_CUDA_ARCHITECTURES=86-real `
+            -DSTRATA_PORTABLE=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build --target strata -j 4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path artifact | Out-Null
+          Copy-Item build\strata.exe artifact\strata.exe
+          & .\artifact\strata.exe --help *> artifact\strata-help.txt
+          @(
+            "repo=sangharshadhyeta/Strata-HotRod"
+            "commit=${{ github.sha }}"
+            "cuda=${{ steps.cuda-toolkit.outputs.cuda }}"
+            "flags=-DSTRATA_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=86-real -DSTRATA_PORTABLE=ON"
+          ) | Set-Content artifact\BUILD.txt
+          Get-FileHash artifact\strata.exe -Algorithm SHA256 | Format-List | Out-File artifact\sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hotrod-windows-x64-cuda13-sm86
+          path: artifact/
+          if-no-files-found: error
