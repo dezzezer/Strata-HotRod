@@ -1,6 +1,15 @@
 name: build-cuda-tlm211
 on:
   workflow_dispatch:
+    inputs:
+      linux:
+        description: 'Build Linux artifact'
+        required: false
+        default: 'true'
+      windows:
+        description: 'Build Windows artifact'
+        required: false
+        default: 'true'
 
 permissions:
   contents: read
@@ -8,6 +17,7 @@ permissions:
 jobs:
   linux:
     name: linux-x64-cuda13-sm86
+    if: ${{ github.event.inputs.linux != 'false' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
@@ -64,6 +74,7 @@ jobs:
 
   windows:
     name: windows-x64-cuda13-sm86
+    if: ${{ github.event.inputs.windows != 'false' }}
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
@@ -92,6 +103,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force -Path artifact | Out-Null
           Copy-Item build\strata.exe artifact\strata.exe
+          Get-ChildItem -Path "$env:CUDA_PATH\bin" -Recurse -Filter '*cudart*13*.dll' | Copy-Item -Destination artifact
+          Get-ChildItem -Path "$env:CUDA_PATH\bin" -Recurse -Filter '*cublas*13*.dll' | Copy-Item -Destination artifact
           @(
             "repo=sangharshadhyeta/Strata-HotRod"
             "commit=${{ github.sha }}"
