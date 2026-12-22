@@ -45,7 +45,6 @@ jobs:
                 -DSTRATA_PORTABLE=ON
               cmake --build build --target strata -j "$(nproc)"
               cp build/strata /src/artifact/strata
-              file /src/artifact/strata
               ldd /src/artifact/strata | tee /src/artifact/ldd.txt
               /src/artifact/strata --help > /src/artifact/strata-help.txt 2>&1 || true
             '
@@ -75,7 +74,7 @@ jobs:
         with:
           cuda: '13.0.3'
           method: 'network'
-          sub-packages: '["nvcc","cudart","cublas","visual_studio_integration"]'
+          sub-packages: '["nvcc","crt","nvvm","nvptxcompiler","cudart","cublas","cublas_dev","thrust","nvrtc","nvrtc_dev","nvtx","cuda_profiler_api","visual_studio_integration"]'
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
